@@ -26,7 +26,7 @@ import static com.autoadda.apis.garage.util.GaragePermission.*;
 
 /**
  * Garage-defined roles. Every garage starts with Owner (system, read-only) plus editable
- * Admin / Manager / HR / Technician templates.
+ * Admin / Manager / HR / Accountant / Technician templates.
  */
 @Slf4j
 @Service
@@ -37,6 +37,7 @@ public class GarageRoleService {
     public static final String ADMIN = "Admin";
     public static final String MANAGER = "Manager";
     public static final String HR = "HR";
+    public static final String ACCOUNTANT = "Accountant";
     public static final String TECHNICIAN = "Technician";
 
     private final GarageRoleRepository roleRepository;
@@ -54,6 +55,7 @@ public class GarageRoleService {
                 JOB_CARD_ASSIGN, JOB_CARD_UPDATE, VEHICLE_CHECKIN_DELIVERY, PART_REQUEST_MANAGE, PARTS_PURCHASE,
                 INVENTORY_VIEW, INVENTORY_MANAGE, TOOLS_MANAGE, INVOICE_VIEW, INVOICE_MANAGE, ANALYTICS_VIEW));
         roles.put(HR, EnumSet.of(TEAM_VIEW, TEAM_MANAGE));
+        roles.put(ACCOUNTANT, EnumSet.of(INVOICE_VIEW, INVOICE_MANAGE, ANALYTICS_VIEW, INVENTORY_VIEW));
         roles.put(TECHNICIAN, EnumSet.of(APPOINTMENT_VIEW, JOB_CARD_UPDATE, VEHICLE_CHECKIN_DELIVERY,
                 PART_REQUEST_MANAGE, INVENTORY_VIEW));
         return roles;
@@ -64,6 +66,7 @@ public class GarageRoleService {
             ADMIN, "Everything except editing roles",
             MANAGER, "Runs day-to-day operations, inventory and invoicing",
             HR, "Manages the team",
+            ACCOUNTANT, "Handles invoices and financial reports",
             TECHNICIAN, "Works on assigned job cards");
 
     /** Creates the default roles for a garage if it has none yet. Safe to call repeatedly. */

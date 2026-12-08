@@ -75,6 +75,7 @@ Every garage starts with these roles. They are created automatically for new gar
 | **Admin** | everything except `ROLE_MANAGE` | yes |
 | **Manager** | team view, appointments, work orders, job cards, check-in/delivery, part requests, inventory, tools, invoices, analytics | yes |
 | **HR** | `TEAM_VIEW`, `TEAM_MANAGE` | yes |
+| **Accountant** | `INVOICE_VIEW`, `INVOICE_MANAGE`, `ANALYTICS_VIEW`, `INVENTORY_VIEW` | yes |
 | **Technician** | appointment view, job card status, check-in/delivery, part requests, inventory view | yes |
 
 Owners can rename, edit or delete any role except Owner, and add their own roles (e.g. "Front Desk").

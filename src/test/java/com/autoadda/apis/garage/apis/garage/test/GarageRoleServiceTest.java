@@ -49,9 +49,9 @@ class GarageRoleServiceTest {
         roleService.seedDefaultRoles(garage);
 
         ArgumentCaptor<GarageRole> saved = ArgumentCaptor.forClass(GarageRole.class);
-        verify(roleRepository, times(5)).save(saved.capture());
+        verify(roleRepository, times(6)).save(saved.capture());
         List<GarageRole> roles = saved.getAllValues();
-        assertEquals(List.of("Owner", "Admin", "Manager", "HR", "Technician"), roles.stream().map(GarageRole::getName).toList());
+        assertEquals(List.of("Owner", "Admin", "Manager", "HR", "Accountant", "Technician"), roles.stream().map(GarageRole::getName).toList());
         assertTrue(roles.get(0).getIsSystem());
         assertEquals(EnumSet.allOf(GaragePermission.class), roles.get(0).getPermissions());
         assertFalse(roles.get(1).getPermissions().contains(GaragePermission.ROLE_MANAGE));
