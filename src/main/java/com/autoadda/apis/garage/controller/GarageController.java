@@ -6,6 +6,7 @@ import com.autoadda.apis.garage.service.GarageAccessGuard;
 import com.autoadda.apis.garage.request.GarageRequest;
 import com.autoadda.apis.garage.request.GarageSearchCriteria;
 import com.autoadda.apis.garage.response.GarageResponse;
+import com.autoadda.apis.garage.response.MyGarageResponse;
 import com.autoadda.apis.garage.response.PagedResponse;
 import com.autoadda.apis.garage.response.UserResponse;
 import com.autoadda.apis.garage.service.GarageManagementService;
@@ -58,6 +59,12 @@ public class GarageController {
         return ResponseEntity.ok(garageService.getAllGaragesByOwnerId(autoAddaId));
     }
 
+    /** Garages the caller owns plus those they are an active team member of, with their role and permissions. */
+    @GetMapping("/mine")
+    public ResponseEntity<List<MyGarageResponse>> getMyGarages(@RequestHeader(value = "X-Auto-Adda-Id", required = false) String autoAddaId) {
+        return ResponseEntity.ok(garageService.getMyGarages(GarageAccessGuard.parseCaller(autoAddaId)));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<GarageResponse> getGarageById(@PathVariable Integer id) {
         return garageService.getGarageById(id).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
@@ -78,9 +85,11 @@ public class GarageController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Owner only: deactivates the garage. */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteGarage(@PathVariable Integer id) {
-        garageService.deleteGarage(id);
+    public ResponseEntity<Void> deleteGarage(@PathVariable Integer id,
+                                             @RequestHeader(value = "X-Auto-Adda-Id", required = false) String autoAddaId) {
+        garageService.deleteGarage(id, GarageAccessGuard.parseCaller(autoAddaId));
         return ResponseEntity.noContent().build();
     }
 
