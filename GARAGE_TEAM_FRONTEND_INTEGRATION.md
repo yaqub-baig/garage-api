@@ -186,6 +186,45 @@ Accepting or rejecting an invite uses the **existing** endpoints (see [§6](#6-i
 
 ## 5. Screens
 
+### 5.0 Garage list and switcher (website, `Mohd_Yaseen` branch)
+Today the website loads garages with `GET /garages`, which returns **only owned garages**. Someone who joins a garage as Admin, Manager and so on never sees it. If they own no garage, the garage dashboard even shows them the "register a garage" form. Switch to `GET /garages/mine`.
+
+**1. Store: `src/Context/GarageContext.js`, `getGaragesList`**
+- Call `GET /api/v1/garages/mine` instead of `GET /api/v1/garages`.
+- Flatten each item into the garage object plus the user's access, so every screen that reads `myGarages` (`garage.id`, `garage.name`, …) keeps working:
+  ```js
+  export const flattenMyGarages = (entries) =>
+    (Array.isArray(entries) ? entries : [])
+      .filter((e) => e?.garage)
+      .map(({ garage, isOwner, memberId, roleId, roleName, permissions }) => ({
+        ...garage,
+        isOwner: Boolean(isOwner),
+        memberId: memberId ?? null,
+        roleId: roleId ?? null,
+        roleName: roleName || (isOwner ? 'Owner' : null),
+        permissions: Array.isArray(permissions) ? permissions : [],
+      }));
+
+  export const canInGarage = (garage, permission) =>
+    Boolean(garage?.isOwner || garage?.permissions?.includes(permission));
+  ```
+- Store `flattenMyGarages(res.data)` in `myGarages`.
+
+**2. Garage picker: `src/Dashboads/Garage/GarageGateway.jsx`**
+- Load from `GET /api/v1/garages/mine` (via `flattenMyGarages`) instead of `GET /api/v1/garages`.
+- Show two groups: **My garages** (`isOwner: true`) and **Garages I work at** (the rest). Show the headings only when the user has both kinds.
+- Show a role badge on each card (`roleName`: "Owner", "Admin", …).
+- Show the **delete** button only when `isOwner` is true. The backend now returns 403 for anyone else (see [§7](#7-existing-endpoints-that-now-check-permissions)).
+- "Manage this garage" stays the same. The `garage` saved to `localStorage` now also carries `isOwner`, `roleName` and `permissions`.
+
+**3. Screens that pick from `myGarages`:** only offer garages where the user has the permission, using `canInGarage`:
+- `GaragePlans.jsx`, the "Garages" multi-select: `SUBSCRIPTION_MANAGE`
+- `CreateGarageBusinessListing.jsx`, the garage dropdown: `BUSINESS_LISTING_MANAGE`
+
+**4. Nothing else needs to change** in `GarageDashboad.jsx`, `DashboardLayout.jsx` or `DashboardSidebarLayout.jsx`. They only check `myGarages.length`, so invited members now get the dashboard and garage menu instead of the registration form.
+
+**5. Inside a garage**, still call `GET /garages/{garageId}/team/me` and hide menus and buttons the user lacks permission for ([§1](#1-key-rules), rule 3). The `permissions` on the `/garages/mine` entry are the same and can be used until `/me` loads.
+
 ### 5.1 Team members (needs `TEAM_VIEW`)
 - List: `GET /team/members`. Show the role badge, status, and an "Owner" tag when `isOwner` is true.
 - Row actions, shown with `TEAM_MANAGE` and hidden on the owner's row and on your own row:
