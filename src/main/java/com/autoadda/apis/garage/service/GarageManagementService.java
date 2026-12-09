@@ -4,6 +4,7 @@ import com.autoadda.apis.garage.util.VoiceNoteHelper;
 import com.autoadda.apis.garage.clients.AuthClient;
 import com.autoadda.apis.garage.entity.*;
 import com.autoadda.apis.garage.exception.AlreadyExistsException;
+import com.autoadda.apis.garage.exception.ForbiddenException;
 import com.autoadda.apis.garage.exception.ResourceNotFoundException;
 import com.autoadda.apis.garage.exception.UnauthorizedAccessException;
 import com.autoadda.apis.garage.mapper.GarageMapper;
@@ -14,11 +15,13 @@ import com.autoadda.apis.garage.request.GarageSearchCriteria;
 import com.autoadda.apis.garage.request.GarageServiceRequest;
 import com.autoadda.apis.garage.response.GarageImportResult;
 import com.autoadda.apis.garage.response.GarageResponse;
+import com.autoadda.apis.garage.response.MyGarageResponse;
 import com.autoadda.apis.garage.response.GenericResponse;
 import com.autoadda.apis.garage.response.PagedResponse;
 import com.autoadda.apis.garage.response.UserResponse;
 import com.autoadda.apis.garage.util.EMPLOYEE_ROLE;
 import com.autoadda.apis.garage.util.ERole;
+import com.autoadda.apis.garage.util.GaragePermission;
 import com.autoadda.apis.garage.util.GarageVerificationStatus;
 import com.autoadda.apis.garage.util.Status;
 import jakarta.persistence.EntityNotFoundException;
@@ -67,6 +70,7 @@ public class GarageManagementService {
     private final LocationRepository locationRepository;
     private final VoiceNoteHelper voiceNoteHelper;
     private final GarageTeamService garageTeamService;
+    private final GarageTeamMemberRepository garageTeamMemberRepository;
 
     Garage mapToEntity(GarageRequest garageRequest) {
         Garage garage = new Garage();
@@ -303,6 +307,45 @@ public class GarageManagementService {
                 .build();
     }
 
+    /**
+     * Every active garage the user can work in: the ones they own (Owner, all permissions) first, then the
+     * ones where they hold an ACTIVE team membership, with that role and its permissions. Suspended and
+     * removed memberships are left out.
+     */
+    @Transactional(readOnly = true)
+    public List<MyGarageResponse> getMyGarages(Integer autoAddaId) {
+        List<MyGarageResponse> result = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        for (Garage garage : garageRepository.findByGarageOwner(autoAddaId)) {
+            if (garage.isActive() && seen.add(garage.getId())) {
+                result.add(MyGarageResponse.builder()
+                        .garage(garageMapper.entityToResponse(garage))
+                        .isOwner(true)
+                        .roleName(GarageRoleService.OWNER)
+                        .permissions(EnumSet.allOf(GaragePermission.class))
+                        .build());
+            }
+        }
+        for (GarageTeamMember member : garageTeamMemberRepository.findActiveMembershipsByAutoAddaId(autoAddaId)) {
+            Garage garage = member.getGarage();
+            if (!garage.isActive() || !seen.add(garage.getId())) {
+                continue;
+            }
+            Set<GaragePermission> permissions = member.getRole().getPermissions().isEmpty()
+                    ? EnumSet.noneOf(GaragePermission.class)
+                    : EnumSet.copyOf(member.getRole().getPermissions());
+            result.add(MyGarageResponse.builder()
+                    .garage(garageMapper.entityToResponse(garage))
+                    .isOwner(false)
+                    .memberId(member.getId())
+                    .roleId(member.getRole().getId())
+                    .roleName(member.getRole().getName())
+                    .permissions(permissions)
+                    .build());
+        }
+        return result;
+    }
+
     public List<GarageResponse> getAllGaragesByOwnerId(String autoAddaId) {
         return garageRepository.findByGarageOwner(Integer.parseInt(autoAddaId)).stream()
                 .filter(Garage::isActive)
@@ -516,8 +559,11 @@ public class GarageManagementService {
 
     // Delete garage
     @Transactional
-    public void deleteGarage(Integer id) {
+    public void deleteGarage(Integer id, Integer callerAutoAddaId) {
         Garage garage = garageRepository.findById(id).orElseThrow(() -> new NoSuchElementException(GARAGE_NOT_FOUND_WITH_ID + id));
+        if (callerAutoAddaId == null || !callerAutoAddaId.equals(garage.getGarageOwner())) {
+            throw new ForbiddenException("Only the garage owner can delete this garage");
+        }
         garage.setActive(false);
         garageRepository.save(garage);
     }

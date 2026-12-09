@@ -13,7 +13,8 @@ This guide covers the new team screens and the changes needed on existing screen
 3. **Hide what the user can't do.** Call `GET /garages/{garageId}/team/me` when entering a garage, and use its `permissions` to show or hide buttons and menus. The backend still enforces, so this is only for UX.
 4. **Roles are chosen before inviting.** Every invite carries a role, and the person gets that role's permissions when they accept. Their role can be changed at any time after they join.
 5. **Editing a role changes everyone who has it**, including pending invites, immediately.
-6. **Customer actions are not affected.** Booking, the customer side of work-order negotiation, paying an invoice, approving a delivery and responding to part requests work exactly as before.
+6. **List garages with `GET /garages/mine`, not `GET /garages`.** `GET /garages` returns only the garages the user owns. `/garages/mine` also returns the garages they've joined (for example as Admin), each with their role and permissions there. Use it for the garage switcher: put `isOwner: true` entries under "My garages" and the rest under "Garages I work at" with a role badge.
+7. **Customer actions are not affected.** Booking, the customer side of work-order negotiation, paying an invoice, approving a delivery and responding to part requests work exactly as before.
 
 ---
 
@@ -105,6 +106,7 @@ All of these require the `X-Auto-Adda-Id` header.
 
 | Method & path | Permission | Body / params | Returns (`body`) |
 |---|---|---|---|
+| `GET /garages/mine` | — | — | `MyGarage[]` (a plain array, not wrapped in `body`) |
 | `GET /garages/{garageId}/team/me` | — | — | `MyTeamAccess` |
 | `GET /garages/{garageId}/team/members` | TEAM_VIEW | — | `TeamMember[]` |
 | `PUT /garages/{garageId}/team/members/{memberId}/role` | TEAM_MANAGE | `{ "roleId": 6 }` | `TeamMember` |
@@ -125,6 +127,15 @@ Accepting or rejecting an invite uses the **existing** endpoints (see [§6](#6-i
 ### 4.1 Shapes
 
 ```jsonc
+// MyGarage[]: GET /garages/mine
+// Owned garages first, then active memberships. Suspended/removed memberships and deactivated garages are left out.
+[
+  { "garage": { "id": 1, "name": "QuickFix", ... }, "isOwner": true, "memberId": null, "roleId": null,
+    "roleName": "Owner", "permissions": ["TEAM_VIEW", "...all 21..."] },
+  { "garage": { "id": 7, "name": "Speedy Motors", ... }, "isOwner": false, "memberId": 42, "roleId": 31,
+    "roleName": "Admin", "permissions": ["TEAM_VIEW", "TEAM_MANAGE", "..."] }
+]
+
 // MyTeamAccess: GET /garages/1/team/me
 {
   "garageId": 1,
@@ -246,6 +257,7 @@ Add the `X-Auto-Adda-Id` header to these calls. Without it the response is `403 
 | Screen | Endpoint | Permission |
 |---|---|---|
 | Garage profile | `PUT /garages/{id}` | GARAGE_PROFILE_EDIT |
+| Delete garage | `DELETE /garages/{id}` | **owner only** (`403 "Only the garage owner can delete this garage"` for anyone else, Admins included) |
 | Services | `POST /garage-services`, `PUT /garage-services/{id}`, `DELETE /garage-services/{id}` | SERVICES_MANAGE |
 | Subscription plans | `POST /garage-subscriptions`, `POST /garage-subscriptions/{id}/update`, `PUT /garage-subscriptions/{id}/status`, `DELETE /garage-subscriptions/{id}` | SUBSCRIPTION_MANAGE |
 | Appointments | `PUT /appointments/status` | APPOINTMENT_MANAGE |

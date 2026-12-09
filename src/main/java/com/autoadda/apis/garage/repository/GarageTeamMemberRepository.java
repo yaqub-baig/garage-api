@@ -28,6 +28,12 @@ public interface GarageTeamMemberRepository extends JpaRepository<GarageTeamMemb
 
     Optional<GarageTeamMember> findByIdAndGarageId(Integer id, Integer garageId);
 
+    /** Active memberships of a user across all garages, with garage and role loaded. */
+    @Query("SELECT m FROM GarageTeamMember m JOIN FETCH m.garage JOIN FETCH m.role " +
+           "WHERE m.technician.autoAddaId = :autoAddaId AND m.status = 'ACTIVE' " +
+           "AND (m.technician.isDeleted IS NULL OR m.technician.isDeleted = false) ORDER BY m.joinedAt ASC")
+    List<GarageTeamMember> findActiveMembershipsByAutoAddaId(@Param("autoAddaId") Integer autoAddaId);
+
     long countByRoleIdAndStatusNot(Integer roleId, TeamMemberStatus status);
 
     @Query("SELECT COUNT(m) FROM GarageTeamMember m JOIN m.role r JOIN r.permissions p " +

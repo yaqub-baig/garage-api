@@ -93,7 +93,8 @@ class GarageServiceTest {
         sampleGarageEntity.setAccountStatus ( GarageVerificationStatus.PENDING);
         when ( garageRepository.save ( any ( Garage.class ) ) ).thenReturn ( sampleGarageEntity );
 
-        garageService.deleteGarage ( 1 );
+        sampleGarageEntity.setGarageOwner ( 101 );
+        garageService.deleteGarage ( 1, 101 );
         assertEquals ( GarageVerificationStatus.APPROVED, sampleGarageEntity.getAccountStatus ( ) );
     }
 }
