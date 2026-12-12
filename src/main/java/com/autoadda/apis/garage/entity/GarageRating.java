@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "garage_rating")
@@ -49,6 +51,10 @@ public class GarageRating {
 
     @OneToOne(mappedBy = "garageRating", cascade = CascadeType.ALL, orphanRemoval = true)
     private GarageRatingResponse ownerResponse;
+
+    @OneToMany(mappedBy = "garageRating", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<TechnicianRating> technicianRatings = new ArrayList<>();
 
     @PrePersist
     protected void onCreate() {

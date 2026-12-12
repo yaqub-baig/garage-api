@@ -3,6 +3,8 @@ package com.autoadda.apis.garage.service;
 import com.autoadda.apis.garage.entity.Garage;
 import com.autoadda.apis.garage.entity.GarageRating;
 import com.autoadda.apis.garage.entity.GarageRatingResponse;
+import com.autoadda.apis.garage.entity.Technician;
+import com.autoadda.apis.garage.entity.TechnicianRating;
 import com.autoadda.apis.garage.entity.WorkOrder;
 import com.autoadda.apis.garage.exception.BadRequestException;
 import com.autoadda.apis.garage.exception.ResourceNotFoundException;
@@ -11,13 +13,18 @@ import com.autoadda.apis.garage.mapper.GarageRatingMapper;
 import com.autoadda.apis.garage.repository.GarageRatingRepository;
 import com.autoadda.apis.garage.repository.GarageRatingResponseRepository;
 import com.autoadda.apis.garage.repository.GarageRepository;
+import com.autoadda.apis.garage.repository.JobCardRepository;
+import com.autoadda.apis.garage.repository.TechnicianRatingRepository;
 import com.autoadda.apis.garage.repository.WorkOrderRepository;
 import com.autoadda.apis.garage.request.CreateGarageRatingRequest;
 import com.autoadda.apis.garage.request.GarageRatingResponseRequest;
+import com.autoadda.apis.garage.request.TechnicianRatingRequest;
 import com.autoadda.apis.garage.request.UpdateGarageRatingRequest;
 import com.autoadda.apis.garage.response.CanRateResponse;
 import com.autoadda.apis.garage.response.GarageRatingDto;
 import com.autoadda.apis.garage.response.GarageRatingSummaryResponse;
+import com.autoadda.apis.garage.response.TechnicianRatingDto;
+import com.autoadda.apis.garage.response.TechnicianRatingSummaryResponse;
 import com.autoadda.apis.garage.util.WorkOrderStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,9 +34,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -41,6 +51,8 @@ public class GarageRatingService {
     private final WorkOrderRepository workOrderRepository;
     private final GarageRepository garageRepository;
     private final GarageRatingMapper ratingMapper;
+    private final JobCardRepository jobCardRepository;
+    private final TechnicianRatingRepository technicianRatingRepository;
 
     private static final Set<WorkOrderStatus> RATABLE_STATUSES = Set.of(
             WorkOrderStatus.COMPLETED,
@@ -69,6 +81,8 @@ public class GarageRatingService {
                 .isVisible(true)
                 .build();
 
+        applyTechnicianRatings(rating, workOrder, customerId, request.getTechnicianRatings());
+
         GarageRating savedRating = ratingRepository.save(rating);
         log.info("Rating created successfully with id {}", savedRating.getId());
 
@@ -92,6 +106,7 @@ public class GarageRatingService {
         if (request.getReviewText() != null) {
             rating.setReviewText(request.getReviewText());
         }
+        applyTechnicianRatings(rating, rating.getWorkOrder(), customerId, request.getTechnicianRatings());
 
         GarageRating updatedRating = ratingRepository.save(rating);
         log.info("Rating updated successfully");
@@ -164,6 +179,9 @@ public class GarageRatingService {
                 .reason(null)
                 .workOrderId(workOrderId)
                 .garageId(workOrder.getGarage() != null ? workOrder.getGarage().getId() : null)
+                .technicians(jobCardRepository.findDistinctTechniciansByWorkOrderId(workOrderId).stream()
+                        .map(ratingMapper::toRateableTechnician)
+                        .toList())
                 .build();
     }
 
@@ -291,6 +309,92 @@ public class GarageRatingService {
         responseRepository.delete(response);
 
         log.info("Owner response deleted successfully");
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TechnicianRatingDto> getTechnicianRatings(Integer technicianId, Integer stars, Pageable pageable) {
+        log.info("Fetching ratings for technician {} with stars filter {}", technicianId, stars);
+
+        Page<TechnicianRating> ratings;
+        if (stars != null && stars >= 1 && stars <= 5) {
+            ratings = technicianRatingRepository.findByTechnicianIdAndRatingAndGarageRatingIsVisibleTrue(technicianId, stars, pageable);
+        } else {
+            ratings = technicianRatingRepository.findByTechnicianIdAndGarageRatingIsVisibleTrue(technicianId, pageable);
+        }
+
+        return ratings.map(r -> ratingMapper.technicianRatingToDto(r, true));
+    }
+
+    @Transactional(readOnly = true)
+    public TechnicianRatingSummaryResponse getTechnicianSummary(Integer technicianId) {
+        log.info("Fetching rating summary for technician {}", technicianId);
+
+        Double averageRating = technicianRatingRepository.calculateAverageRatingByTechnicianId(technicianId);
+        long totalRatings = technicianRatingRepository.countByTechnicianIdAndGarageRatingIsVisibleTrue(technicianId);
+
+        Map<Integer, Long> distribution = new HashMap<>();
+        for (int i = 1; i <= 5; i++) {
+            distribution.put(i, 0L);
+        }
+        for (Object[] row : technicianRatingRepository.getRatingDistributionByTechnicianId(technicianId)) {
+            distribution.put((Integer) row[0], (Long) row[1]);
+        }
+
+        return TechnicianRatingSummaryResponse.builder()
+                .technicianId(technicianId)
+                .averageRating(averageRating != null ? Math.round(averageRating * 10.0) / 10.0 : null)
+                .totalRatings(totalRatings)
+                .ratingDistribution(distribution)
+                .build();
+    }
+
+    /**
+     * Adds or updates technician ratings on a garage rating. Each technician must have worked on the
+     * work order (i.e. be assigned to one of its job cards). Technicians not in the request are left as-is.
+     */
+    private void applyTechnicianRatings(GarageRating garageRating, WorkOrder workOrder, Integer customerId,
+                                        List<TechnicianRatingRequest> requests) {
+        if (requests == null || requests.isEmpty()) {
+            return;
+        }
+
+        Set<Integer> seen = new HashSet<>();
+        for (TechnicianRatingRequest req : requests) {
+            if (!seen.add(req.getTechnicianId())) {
+                throw new BadRequestException("Technician " + req.getTechnicianId() + " is rated more than once");
+            }
+        }
+
+        Map<Integer, Technician> allowed = jobCardRepository.findDistinctTechniciansByWorkOrderId(workOrder.getId())
+                .stream()
+                .collect(Collectors.toMap(Technician::getId, Function.identity()));
+
+        Map<Integer, TechnicianRating> existing = garageRating.getTechnicianRatings().stream()
+                .collect(Collectors.toMap(tr -> tr.getTechnician().getId(), Function.identity()));
+
+        for (TechnicianRatingRequest req : requests) {
+            Technician technician = allowed.get(req.getTechnicianId());
+            if (technician == null) {
+                throw new BadRequestException("Technician " + req.getTechnicianId() + " did not work on this work order");
+            }
+
+            TechnicianRating technicianRating = existing.get(req.getTechnicianId());
+            if (technicianRating == null) {
+                garageRating.getTechnicianRatings().add(TechnicianRating.builder()
+                        .garageRating(garageRating)
+                        .technician(technician)
+                        .workOrder(workOrder)
+                        .customerId(customerId)
+                        .rating(req.getRating())
+                        .comment(req.getComment())
+                        .build());
+            } else {
+                technicianRating.setRating(req.getRating());
+                if (req.getComment() != null) {
+                    technicianRating.setComment(req.getComment());
+                }
+            }
+        }
     }
 
     private void validateCanRate(WorkOrder workOrder, Integer customerId) {

@@ -3,8 +3,12 @@ package com.autoadda.apis.garage.mapper;
 import com.autoadda.apis.garage.clients.AuthClient;
 import com.autoadda.apis.garage.entity.GarageRating;
 import com.autoadda.apis.garage.entity.GarageRatingResponse;
+import com.autoadda.apis.garage.entity.Technician;
+import com.autoadda.apis.garage.entity.TechnicianRating;
 import com.autoadda.apis.garage.response.GarageRatingDto;
 import com.autoadda.apis.garage.response.OwnerResponseDto;
+import com.autoadda.apis.garage.response.RateableTechnicianDto;
+import com.autoadda.apis.garage.response.TechnicianRatingDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -36,6 +40,12 @@ public class GarageRatingMapper {
             dto.setOwnerResponse(ownerResponseToDto(entity.getOwnerResponse()));
         }
 
+        // Nested under the garage rating, so the customer is already on the parent DTO
+        dto.setTechnicianRatings(entity.getTechnicianRatings() == null ? java.util.List.of()
+                : entity.getTechnicianRatings().stream()
+                        .map(tr -> technicianRatingToDto(tr, false))
+                        .toList());
+
         return dto;
     }
 
@@ -51,5 +61,49 @@ public class GarageRatingMapper {
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();
+    }
+
+    public TechnicianRatingDto technicianRatingToDto(TechnicianRating entity, boolean includeCustomer) {
+        if (entity == null) {
+            return null;
+        }
+
+        Technician technician = entity.getTechnician();
+        GarageRating garageRating = entity.getGarageRating();
+
+        return TechnicianRatingDto.builder()
+                .id(entity.getId())
+                .technicianId(technician != null ? technician.getId() : null)
+                .technicianName(technicianName(technician))
+                .technicianProfileImg(technician != null ? technician.getProfileImg() : null)
+                .garageRatingId(garageRating != null ? garageRating.getId() : null)
+                .workOrderId(entity.getWorkOrder() != null ? entity.getWorkOrder().getId() : null)
+                .garageId(garageRating != null && garageRating.getGarage() != null ? garageRating.getGarage().getId() : null)
+                .garageName(garageRating != null && garageRating.getGarage() != null ? garageRating.getGarage().getName() : null)
+                .customerId(entity.getCustomerId())
+                .customer(includeCustomer ? authClient.getUser(entity.getCustomerId()) : null)
+                .rating(entity.getRating())
+                .comment(entity.getComment())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
+    }
+
+    public RateableTechnicianDto toRateableTechnician(Technician technician) {
+        return RateableTechnicianDto.builder()
+                .technicianId(technician.getId())
+                .name(technicianName(technician))
+                .profileImg(technician.getProfileImg())
+                .build();
+    }
+
+    private String technicianName(Technician technician) {
+        if (technician == null) {
+            return null;
+        }
+        String first = technician.getFirstName() != null ? technician.getFirstName() : "";
+        String last = technician.getLastName() != null ? technician.getLastName() : "";
+        String name = (first + " " + last).trim();
+        return name.isEmpty() ? null : name;
     }
 }

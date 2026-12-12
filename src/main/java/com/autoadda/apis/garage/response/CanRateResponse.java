@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -14,4 +16,6 @@ public class CanRateResponse {
     private String reason;
     private Integer workOrderId;
     private Integer garageId;
+    // Technicians who worked on this work order and can be rated alongside the garage
+    private List<RateableTechnicianDto> technicians;
 }

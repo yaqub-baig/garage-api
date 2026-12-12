@@ -7,6 +7,7 @@
 - [Garage Subscriptions](#garage-subscriptions)
 - [Technician Management](#technician-management)
 - [Garage Team Management](#garage-team-management)
+- [Ratings](#ratings)
 - [Roadside Assistance](#roadside-assistance)
 - [Pickup & Drop](#pickup--drop)
 - [Invoicing](#invoicing)
@@ -147,6 +148,43 @@ Every work-order response (`POST /`, `GET /workorder-by/{appointmentId}`, `PUT /
 
 ### Service history
 `GET /vehicle/{vehicleId}` (completed / delivered work orders) returns `garage` with `garageArabicName`, `trnNumber` and `garageLogo` (same shape as `GarageResponse.garageLogo`; image URL is `{base-url}/uploads/{filePath}`).
+
+## Ratings
+**Controller:** `GarageRatingController`  
+**Base Path:** `/ratings`
+
+A customer rates the garage once per completed / delivered work order. In the same request they can also rate each technician who worked on it (any technician assigned to one of the work order's job cards). Rating technicians is optional, and the customer can skip some of them.
+
+### Rate garage + technicians
+`GET /can-rate/{workOrderId}` (header `X-Auto-Adda-Id`): when `canRate` is true, `technicians` lists who can be rated, so the app can show one star row per technician.
+```jsonc
+{ "canRate": true, "workOrderId": 42, "garageId": 3,
+  "technicians": [{ "technicianId": 7, "name": "Sara Ali", "profileImg": "…" }, { "technicianId": 9, "name": "Omar K", "profileImg": null }] }
+```
+
+`POST /` (header `X-Auto-Adda-Id`):
+```jsonc
+{ "workOrderId": 42, "rating": 5, "reviewText": "Great service",
+  "technicianRatings": [
+    { "technicianId": 7, "rating": 5, "comment": "Very professional" },
+    { "technicianId": 9, "rating": 4 }
+  ] }
+```
+- `technicianRatings[].rating` is 1–5. `comment` is optional, with at most 1000 characters.
+- 400 if a technician did not work on this work order, or if the same technician appears twice.
+- `PUT /{ratingId}` accepts the same `technicianRatings`. A technician already rated is updated, a new one is added, and technicians not in the list are left as they are.
+- `DELETE /{ratingId}` also deletes the technician ratings.
+
+Every `GarageRatingDto` (create, update, `GET /{id}`, `/work-order/{id}`, `/garage/{id}`, `/customer`) now includes `technicianRatings`:
+```jsonc
+"technicianRatings": [{ "id": 1, "technicianId": 7, "technicianName": "Sara Ali", "technicianProfileImg": "…",
+  "garageRatingId": 10, "workOrderId": 42, "garageId": 3, "garageName": "…", "customerId": 55, "customer": null,
+  "rating": 5, "comment": "Very professional", "createdAt": "…", "updatedAt": "…" }]
+```
+
+### Technician ratings
+- `GET /technician/{technicianId}?stars=&page=&size=`: a paged list of `TechnicianRatingDto`, newest first by default. `customer` is filled in here. Ratings hidden on the garage side are excluded.
+- `GET /technician/{technicianId}/summary`: `{ "technicianId": 7, "averageRating": 4.6, "totalRatings": 12, "ratingDistribution": { "1": 0, "2": 0, "3": 1, "4": 3, "5": 8 } }`
 
 ## Roadside Assistance
 **Controller:** `RoadsideAssistanceController`  
