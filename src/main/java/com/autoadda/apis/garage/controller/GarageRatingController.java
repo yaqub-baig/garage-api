@@ -6,6 +6,8 @@ import com.autoadda.apis.garage.request.UpdateGarageRatingRequest;
 import com.autoadda.apis.garage.response.CanRateResponse;
 import com.autoadda.apis.garage.response.GarageRatingDto;
 import com.autoadda.apis.garage.response.GarageRatingSummaryResponse;
+import com.autoadda.apis.garage.response.TechnicianRatingDto;
+import com.autoadda.apis.garage.response.TechnicianRatingSummaryResponse;
 import com.autoadda.apis.garage.service.GarageRatingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -34,7 +36,7 @@ public class GarageRatingController {
 
     private final GarageRatingService ratingService;
 
-    @Operation(summary = "Create a new rating", description = "Create a rating for a completed work order")
+    @Operation(summary = "Create a new rating", description = "Create a rating for a completed work order, optionally with ratings for the technicians who worked on it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Rating created successfully",
                     content = @Content(schema = @Schema(implementation = GarageRatingDto.class))),
@@ -125,6 +127,24 @@ public class GarageRatingController {
     public ResponseEntity<GarageRatingSummaryResponse> getGarageSummary(@PathVariable Integer garageId) {
         GarageRatingSummaryResponse summary = ratingService.getGarageSummary(garageId);
         return ResponseEntity.ok(summary);
+    }
+
+    @Operation(summary = "Get technician ratings", description = "Get all ratings for a technician with optional star filter")
+    @ApiResponse(responseCode = "200", description = "Ratings retrieved successfully")
+    @GetMapping("/technician/{technicianId}")
+    public ResponseEntity<Page<TechnicianRatingDto>> getTechnicianRatings(
+            @PathVariable Integer technicianId,
+            @Parameter(description = "Filter by star rating (1-5)") @RequestParam(required = false) Integer stars,
+            @PageableDefault(size = 10, sort = "createdAt", page = 0) Pageable pageable) {
+        return ResponseEntity.ok(ratingService.getTechnicianRatings(technicianId, stars, pageable));
+    }
+
+    @Operation(summary = "Get technician rating summary", description = "Get rating statistics for a technician")
+    @ApiResponse(responseCode = "200", description = "Summary retrieved successfully",
+            content = @Content(schema = @Schema(implementation = TechnicianRatingSummaryResponse.class)))
+    @GetMapping("/technician/{technicianId}/summary")
+    public ResponseEntity<TechnicianRatingSummaryResponse> getTechnicianSummary(@PathVariable Integer technicianId) {
+        return ResponseEntity.ok(ratingService.getTechnicianSummary(technicianId));
     }
 
     @Operation(summary = "Get customer ratings", description = "Get all ratings submitted by the customer")

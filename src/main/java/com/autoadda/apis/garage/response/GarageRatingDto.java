@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @AllArgsConstructor
@@ -24,4 +25,5 @@ public class GarageRatingDto {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private OwnerResponseDto ownerResponse;
+    private List<TechnicianRatingDto> technicianRatings;
 }

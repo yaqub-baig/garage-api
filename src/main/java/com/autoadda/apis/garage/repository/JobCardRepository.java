@@ -1,6 +1,7 @@
 package com.autoadda.apis.garage.repository;
 
 import com.autoadda.apis.garage.entity.JobCard;
+import com.autoadda.apis.garage.entity.Technician;
 import com.autoadda.apis.garage.util.JobCardStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -34,4 +35,7 @@ public interface JobCardRepository extends JpaRepository<JobCard, Integer> {
 
     @Query("SELECT j FROM JobCard j WHERE j.technician.id = :id AND j.status = 'COMPLETED'")
     List<JobCard> findJobCardHistoryByTechnicianId(Integer id);
+
+    @Query("SELECT DISTINCT j.technician FROM JobCard j WHERE j.workOrder.id = :workOrderId AND j.technician IS NOT NULL")
+    List<Technician> findDistinctTechniciansByWorkOrderId(@Param("workOrderId") Integer workOrderId);
 }
