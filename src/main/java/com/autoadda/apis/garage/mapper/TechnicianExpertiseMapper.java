@@ -2,6 +2,7 @@ package com.autoadda.apis.garage.mapper;
 
 import com.autoadda.apis.garage.entity.ExpertiseCategory;
 import com.autoadda.apis.garage.entity.TechnicianExpertise;
+import com.autoadda.apis.garage.exception.BadRequestException;
 import com.autoadda.apis.garage.exception.ResourceNotFoundException;
 import com.autoadda.apis.garage.repository.ExpertiseCategoryRepository;
 import com.autoadda.apis.garage.request.TechnicianExpertiseRequest;
@@ -49,6 +50,12 @@ public class TechnicianExpertiseMapper {
     public TechnicianExpertise toEntity(TechnicianExpertiseRequest request) {
         if (request == null) {
             return null;
+        }
+        if (request.getExpertiseCategoryId() == null) {
+            throw new BadRequestException("Expertise category is required for each expertise entry");
+        }
+        if (request.getExpertiseLevel() == null) {
+            throw new BadRequestException("Expertise level is required for each expertise entry");
         }
 
         ExpertiseCategory expertiseCategory = expertiseCategoryRepository.findById(request.getExpertiseCategoryId())
