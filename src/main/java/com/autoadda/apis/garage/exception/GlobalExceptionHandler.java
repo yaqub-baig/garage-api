@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.nio.file.AccessDeniedException;
 import java.util.HashMap;
@@ -171,6 +172,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<GenericResponse> handleConflict(ConflictException ex) {
         log.warn ( "Conflict error: {}", ex.getMessage() );
         return buildResponse (  HttpStatus.CONFLICT, ex.getMessage() );
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<GenericResponse> handleNoResourceFound(NoResourceFoundException ex) {
+        log.warn ( "No endpoint for {} /{}", ex.getHttpMethod ( ), ex.getResourcePath ( ) );
+        return buildResponse (  HttpStatus.NOT_FOUND, "No endpoint found for /" + ex.getResourcePath ( ) );
     }
 
     @ExceptionHandler(Exception.class)
